@@ -67,14 +67,17 @@ if [ "$WILDCARD" ] ; then
     export NSUPDATE_KEY="/data/letsencrypt/etc/acme.key"
 
     DOMAIN_PARAMS=(-d "${DOMAIN}" -d "*.${DOMAIN}")
-    MODE="--dns dns_nsupdate"
 
-    if [ "$DOMAIN" == "whatdotheyknow.com" ]; then
-        source /data/letsencrypt/etc/cf_token.sh
-        MODE="--dns dns_cf"
-    else
-        DOMAIN_ALIAS="--domain-alias ${DOMAIN}.acme.mysociety.org"
-    fi
+    case "$DOMAIN" in
+        whatdotheyknow.com|theyworkforyou.com)
+            source /data/letsencrypt/etc/cf_token.sh
+            MODE="--dns dns_cf"
+            ;;
+        *)
+            DOMAIN_ALIAS="--domain-alias ${DOMAIN}.acme.mysociety.org"
+            MODE="--dns dns_nsupdate"
+            ;;
+    esac
 else
     DOMAIN_PARAMS=()
     for D in "${DOMAINS[@]}" ; do
