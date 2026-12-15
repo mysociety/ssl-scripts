@@ -8,7 +8,8 @@ import glob
 import os
 import sys
 
-import OpenSSL
+from cryptography import x509
+from cryptography.x509.oid import NameOID
 from loguru import logger
 
 from letsencrypt import CertGenerationError, CertManagerCallable
@@ -281,24 +282,25 @@ class CertRenewerCallable(object):
     @staticmethod
     def get_cert_data():
         for crt in sorted(glob.glob("/etc/ssl/mysociety/certs/*.crt")):
-            with open(crt) as f:
-                cert = OpenSSL.crypto.load_certificate(
-                    OpenSSL.crypto.FILETYPE_PEM, f.read()
+            with open(crt, "rb") as f:
+                cert = x509.load_pem_x509_certificate(f.read())
+            # Naive UTC datetime, to match the previous behaviour.
+            expiry = cert.not_valid_after_utc.replace(tzinfo=None)
+            cns = cert.subject.get_attributes_for_oid(NameOID.COMMON_NAME)
+            cn = cns[0].value if cns else None
+            try:
+                ext = cert.extensions.get_extension_for_class(
+                    x509.SubjectAlternativeName
                 )
-            expiry = cert.get_notAfter().decode("ascii")
-            cn = cert.get_subject().CN
-            san = []
-            for i in range(cert.get_extension_count()):
-                ext = cert.get_extension(i)
-                if ext.get_short_name() != b"subjectAltName":
-                    continue
-                san = str(ext).lstrip("DNS:").split(", DNS:")
+                san = ext.value.get_values_for_type(x509.DNSName)
                 assert cn in san
+            except x509.ExtensionNotFound:
+                san = []
             yield {
                 "filename": os.path.basename(crt),
                 "domains": san,
                 "cn": cn,
-                "expiry": datetime.datetime.strptime(expiry, "%Y%m%d%H%M%SZ"),
+                "expiry": expiry,
             }
 
     @staticmethod
